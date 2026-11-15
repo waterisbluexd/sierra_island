@@ -161,23 +161,27 @@ impl SierraState {
     pub fn attach_blank(&mut self, idx: usize) {
         let (width, height) = self.surfaces[idx].size;
 
-        let (buffer, canvas) = self
-            .pool
-            .create_buffer(
-                width as i32,
-                height as i32,
-                width as i32 * 4,
-                smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
-            )
-            .expect("Failed to create blank wl_shm buffer");
+        let (buffer, canvas) = match self.pool.create_buffer(
+            width as i32,
+            height as i32,
+            width as i32 * 4,
+            smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
+        ) {
+            Ok((buf, canvas)) => (buf, canvas),
+            Err(e) => {
+                eprintln!("Failed to create blank wl_shm buffer for output surface: {e}");
+                return;
+            }
+        };
 
         canvas.fill(0);
 
         let surface = &mut self.surfaces[idx];
 
-        buffer
-            .attach_to(surface.layer.wl_surface())
-            .expect("Failed to attach blank buffer");
+        if buffer.attach_to(surface.layer.wl_surface()).is_err() {
+            eprintln!("Failed to attach blank wl_shm buffer to output surface");
+            return;
+        }
 
         surface
             .layer
@@ -191,15 +195,18 @@ impl SierraState {
 
     pub fn attach_trigger_buffer(&mut self, idx: usize) {
         if self.surfaces[idx].trigger_buffer.is_none() {
-            let (buffer, canvas) = self
-                .pool
-                .create_buffer(
-                    TRIGGER_WIDTH as i32,
-                    TRIGGER_HEIGHT as i32,
-                    TRIGGER_WIDTH as i32 * 4,
-                    smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
-                )
-                .expect("Failed to create trigger wl_shm buffer");
+            let (buffer, canvas) = match self.pool.create_buffer(
+                TRIGGER_WIDTH as i32,
+                TRIGGER_HEIGHT as i32,
+                TRIGGER_WIDTH as i32 * 4,
+                smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
+            ) {
+                Ok((buf, canvas)) => (buf, canvas),
+                Err(e) => {
+                    eprintln!("Failed to create trigger wl_shm buffer for output surface: {e}");
+                    return;
+                }
+            };
 
             canvas.fill(0);
 
@@ -208,14 +215,18 @@ impl SierraState {
 
         let surface = &self.surfaces[idx];
 
-        let buffer = surface
-            .trigger_buffer
-            .as_ref()
-            .expect("Trigger buffer missing");
+        let Some(buffer) = surface.trigger_buffer.as_ref() else {
+            eprintln!("Trigger buffer missing for output surface");
+            return;
+        };
 
-        buffer
+        if buffer
             .attach_to(surface.trigger_layer.wl_surface())
-            .expect("Failed to attach trigger buffer");
+            .is_err()
+        {
+            eprintln!("Failed to attach trigger wl_shm buffer to output surface");
+            return;
+        }
 
         surface.trigger_layer.wl_surface().damage_buffer(
             0,

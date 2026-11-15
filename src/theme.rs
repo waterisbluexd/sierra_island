@@ -1,5 +1,6 @@
 use serde::Deserialize;
-use std::{env, fs, path::PathBuf};
+use std::fs;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Special {
@@ -63,15 +64,15 @@ impl Default for Theme {
 }
 
 impl Theme {
-    pub fn path() -> PathBuf {
-        PathBuf::from(env::var("HOME").expect("HOME environment variable not set"))
-            .join(".cache")
-            .join("wal")
-            .join("colors.json")
+    pub fn path() -> Option<PathBuf> {
+        home::home_dir().map(|home| home.join(".cache").join("wal").join("colors.json"))
     }
 
     pub fn load() -> Self {
-        let path = Self::path();
+        let Some(path) = Self::path() else {
+            eprintln!("Unable to determine home directory, using default theme");
+            return Self::default();
+        };
 
         match fs::read_to_string(&path) {
             Ok(contents) if !contents.trim().is_empty() => {
@@ -84,11 +85,11 @@ impl Theme {
                 }
             }
             Ok(_) => {
-                println!("colors.json is empty, using default theme");
+                eprintln!("colors.json is empty, using default theme");
                 Self::default()
             }
             Err(_) => {
-                println!("No pywal colors.json found, using default theme");
+                eprintln!("No pywal colors.json found, using default theme");
                 Self::default()
             }
         }

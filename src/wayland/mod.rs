@@ -18,10 +18,10 @@ use std::time::Instant;
 
 mod animation;
 mod handlers;
-mod input;
 mod keyboard;
 mod output_surface;
 mod platform;
+mod pointer;
 mod profiling;
 mod rendering;
 pub mod state;
@@ -207,21 +207,21 @@ pub fn run() {
                 EventCommand::PointerEnter,
             ) = event
             {
-                crate::wayland::input::handle_pointer_enter(state, &cmd_lh);
+                crate::wayland::pointer::handle_pointer_enter(state, &cmd_lh);
             }
 
             if let smithay_client_toolkit::reexports::calloop::channel::Event::Msg(
                 EventCommand::PointerLeave,
             ) = event
             {
-                crate::wayland::input::handle_pointer_leave(state, &cmd_lh);
+                crate::wayland::pointer::handle_pointer_leave(state, &cmd_lh);
             }
 
             if let smithay_client_toolkit::reexports::calloop::channel::Event::Msg(
                 EventCommand::ScheduleCollapseTimer,
             ) = event
             {
-                crate::wayland::input::schedule_collapse_timer(state, &cmd_lh);
+                crate::wayland::pointer::schedule_collapse_timer(state, &cmd_lh);
             }
         })
         .expect("Failed to insert command channel");

@@ -170,31 +170,35 @@ impl SeatHandler for SierraState {
         capability: Capability,
     ) {
         if capability == Capability::Pointer && self.pointer.is_none() {
-            let pointer = self
-                .seat_state
-                .get_pointer(qh, &seat)
-                .expect("Failed to create pointer");
-
-            self.pointer = Some(pointer);
+            match self.seat_state.get_pointer(qh, &seat) {
+                Ok(pointer) => {
+                    self.pointer = Some(pointer);
+                }
+                Err(e) => {
+                    eprintln!("Failed to create Wayland pointer: {e}");
+                }
+            }
         }
 
         if capability == Capability::Keyboard && self.keyboard.is_none() {
-            let keyboard = self
-                .seat_state
-                .get_keyboard_with_repeat(
-                    qh,
-                    &seat,
-                    None,
-                    self.loop_handle.clone(),
-                    Box::new(|state, _keyboard, event| {
-                        crate::wayland::keyboard::dispatch_key(state, &event, |text| {
-                            WindowEvent::KeyPressRepeated { text }
-                        });
-                    }),
-                )
-                .expect("Failed to create keyboard");
-
-            self.keyboard = Some(keyboard);
+            match self.seat_state.get_keyboard_with_repeat(
+                qh,
+                &seat,
+                None,
+                self.loop_handle.clone(),
+                Box::new(|state, _keyboard, event| {
+                    crate::wayland::keyboard::dispatch_key(state, &event, |text| {
+                        WindowEvent::KeyPressRepeated { text }
+                    });
+                }),
+            ) {
+                Ok(keyboard) => {
+                    self.keyboard = Some(keyboard);
+                }
+                Err(e) => {
+                    eprintln!("Failed to create Wayland keyboard: {e}");
+                }
+            }
         }
     }
 

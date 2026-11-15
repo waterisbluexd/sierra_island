@@ -46,9 +46,15 @@ pub fn apply_theme(island: &crate::Island, theme: &ThemeConfig) {
 }
 
 pub fn start_watcher(sender: Sender<()>) {
-    thread::spawn(move || {
-        let theme_path = ThemeConfig::path();
+    let theme_path = match ThemeConfig::path() {
+        Some(path) => path,
+        None => {
+            eprintln!("Unable to determine home directory, theme watcher disabled");
+            return;
+        }
+    };
 
+    thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
 
         let mut watcher: RecommendedWatcher =
