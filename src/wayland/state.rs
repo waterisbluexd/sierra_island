@@ -74,7 +74,6 @@ pub struct SierraState {
     pub height_anim_from: u32,
     pub height_anim_start: Instant,
     pub height_animating: bool,
-    pub animation_timer_token: Option<RegistrationToken>,
     pub prof: crate::wayland::profiling::Stats,
 }
 

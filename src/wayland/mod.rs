@@ -196,8 +196,6 @@ pub fn run() {
         height_animating: false,
         launch_dismissed: false,
 
-        animation_timer_token: None,
-
         prof: startup_prof,
     };
 
