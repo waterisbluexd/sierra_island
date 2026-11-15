@@ -71,16 +71,9 @@ impl Accumulator {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(feature = "profiling")]
     pub fn avg_ns(&self) -> u64 {
-        #[cfg(feature = "profiling")]
-        {
-            self.total_ns.checked_div(self.count).unwrap_or(0)
-        }
-        #[cfg(not(feature = "profiling"))]
-        {
-            0
-        }
+        self.total_ns.checked_div(self.count).unwrap_or(0)
     }
 }
 

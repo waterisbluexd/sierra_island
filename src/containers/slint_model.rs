@@ -51,7 +51,7 @@ fn widget_to_config(widget: &WidgetType) -> WidgetConfig {
             date_format: SharedString::from(config.format.as_str()),
         },
 
-        WidgetType::Input(_) => WidgetConfig {
+        WidgetType::Input => WidgetConfig {
             widget_type: 2,
             show_seconds: false,
             is_24_hour: false,

@@ -16,8 +16,7 @@ use smithay_client_toolkit::{
 };
 
 use crate::wayland::{
-    output_surface::OutputSurface, rendering::SierraRenderer, surface::COLLAPSED_HEIGHT,
-    time::update_time_state,
+    output_surface::OutputSurface, surface::COLLAPSED_HEIGHT, time::update_time_state,
 };
 
 use crate::discovery::ApplicationDiscovery;
@@ -151,7 +150,7 @@ impl SierraState {
             self.resize_island(new_width, height);
         }
 
-        let render_result = <Self as SierraRenderer>::draw(self);
+        let render_result = self.render_surfaces();
         self.prof.draw_invocations.add(draw_timer.elapsed_ns());
         if render_result {
             if self.prof.rendered_frames == 0 {

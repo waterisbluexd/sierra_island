@@ -2,12 +2,8 @@ use slint::SharedPixelBuffer;
 
 use smithay_client_toolkit::shell::WaylandSurface;
 
-pub trait SierraRenderer {
-    fn draw(&mut self) -> bool;
-}
-
-impl SierraRenderer for crate::wayland::state::SierraState {
-    fn draw(&mut self) -> bool {
+impl crate::wayland::state::SierraState {
+    pub fn render_surfaces(&mut self) -> bool {
         if !self.configured {
             return false;
         }

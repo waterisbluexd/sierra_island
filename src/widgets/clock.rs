@@ -10,13 +10,3 @@ pub struct ClockConfig {
     pub show_seconds: bool,
     pub show_am_pm: bool,
 }
-
-impl Default for ClockConfig {
-    fn default() -> Self {
-        Self {
-            format: TimeFormat::TwentyFourHour,
-            show_seconds: false,
-            show_am_pm: false,
-        }
-    }
-}
