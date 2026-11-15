@@ -110,6 +110,11 @@ impl SierraRenderer for crate::wayland::state::SierraState {
             self.prof.record_render(slint_render_timer.elapsed_ns());
         }
 
+        // Stop animation timer when no animation work is needed.
+        if self.animation_timer_token.is_some() && !self.animation_timer_needed() {
+            self.remove_animation_timer();
+        }
+
         if !rendered {
             return false;
         }

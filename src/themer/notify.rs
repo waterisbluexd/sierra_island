@@ -57,14 +57,23 @@ pub fn start_watcher(sender: Sender<()>) {
     thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
 
-        let mut watcher: RecommendedWatcher =
-            Watcher::new(tx, Config::default()).expect("Failed to create theme watcher");
+        let mut watcher: RecommendedWatcher = match Watcher::new(tx, Config::default()) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("Failed to create theme watcher: {e}");
+                return;
+            }
+        };
 
         let watch_dir = theme_path.parent().unwrap_or(&theme_path).to_path_buf();
 
-        watcher
+        if watcher
             .watch(&watch_dir, RecursiveMode::NonRecursive)
-            .expect("Failed to watch theme directory");
+            .is_err()
+        {
+            eprintln!("Failed to watch theme directory: {watch_dir:?}");
+            return;
+        }
 
         for event in rx {
             let Ok(event) = event else {

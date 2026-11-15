@@ -66,6 +66,7 @@ pub struct SierraState {
     pub collapse_timer_pending: bool,
     pub close_timer_token: Option<RegistrationToken>,
     pub collapse_timer_token: Option<RegistrationToken>,
+    pub animation_timer_token: Option<RegistrationToken>,
     pub search_results: ModelRc<SharedString>,
     pub search_results_rx: std::sync::mpsc::Receiver<(Vec<SharedString>, Vec<String>)>,
     pub search_results_full: Vec<String>,
@@ -204,6 +205,8 @@ impl SierraState {
             self.height_animating = true;
         }
         self.island_expanded = true;
+
+        self.ensure_animation_timer();
     }
 
     pub fn hide_island(&mut self) {
@@ -233,6 +236,8 @@ impl SierraState {
         self.island.window().request_redraw();
         self.island_visible = false;
         self.island_expanded = false;
+
+        self.ensure_animation_timer();
     }
 
     pub fn dismiss_after_launch(&mut self) {
@@ -299,5 +304,24 @@ impl SierraState {
             .filter(|&mhz| mhz > 0)
             .max()
             .unwrap_or(60000);
+    }
+
+    pub fn animation_timer_needed(&self) -> bool {
+        self.height_animating || self.trigger_hovered || self.island_hovered
+    }
+
+    pub fn ensure_animation_timer(&mut self) {
+        if self.animation_timer_token.is_some() {
+            return;
+        }
+        if let Some(token) = crate::wayland::animation::install_animation_timer(&self.loop_handle) {
+            self.animation_timer_token = Some(token);
+        }
+    }
+
+    pub fn remove_animation_timer(&mut self) {
+        if let Some(token) = self.animation_timer_token.take() {
+            self.loop_handle.remove(token);
+        }
     }
 }

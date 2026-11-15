@@ -6,7 +6,7 @@ use crate::wayland::state::SierraState;
 
 pub fn install_animation_timer(
     loop_handle: &smithay_client_toolkit::reexports::calloop::LoopHandle<'_, SierraState>,
-) {
+) -> Option<smithay_client_toolkit::reexports::calloop::RegistrationToken> {
     loop_handle
         .insert_source(
             Timer::from_duration(Duration::from_millis(16)),
@@ -22,5 +22,5 @@ pub fn install_animation_timer(
                 TimeoutAction::ToDuration(Duration::from_nanos(interval_ns))
             },
         )
-        .expect("Failed to insert animation timer");
+        .ok()
 }

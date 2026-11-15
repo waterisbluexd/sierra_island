@@ -183,6 +183,8 @@ pub fn run() {
 
         collapse_timer_token: None,
 
+        animation_timer_token: None,
+
         search_results: slint::ModelRc::from(Vec::<slint::SharedString>::new().as_slice()),
         search_results_rx: search_rx,
         search_results_full: Vec::new(),
@@ -229,8 +231,6 @@ pub fn run() {
     crate::wayland::time::install_clock_timer(&loop_handle);
 
     crate::themer::install_watcher(&loop_handle);
-
-    crate::wayland::animation::install_animation_timer(&loop_handle);
 
     event_loop
         .run(None, &mut state, |_| {})
