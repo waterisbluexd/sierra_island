@@ -74,6 +74,7 @@ pub struct SierraState {
     pub height_anim_from: u32,
     pub height_anim_start: Instant,
     pub height_animating: bool,
+    pub animation_timer_token: Option<RegistrationToken>,
     pub prof: crate::wayland::profiling::Stats,
 }
 
@@ -160,6 +161,16 @@ impl SierraState {
             self.prof.record_skip();
         }
         self.prof.print_summary(false);
+
+        // Stop animation timer when no animation work is needed. Keep it active
+        // if Slint just rendered an animation frame (render_result == true), so
+        // declarative Slint animations (e.g. y/opacity on visible-requested
+        // changes) can advance frame by frame during the close-delay gap.
+        if self.animation_timer_token.is_some() && !self.animation_timer_needed() && !render_result
+        {
+            self.remove_animation_timer();
+        }
+
         render_result
     }
 
@@ -217,6 +228,8 @@ impl SierraState {
         self.island.window().request_redraw();
 
         self.island_visible = false;
+
+        self.ensure_animation_timer();
     }
 
     pub fn collapse_island(&mut self) {
@@ -306,7 +319,7 @@ impl SierraState {
     }
 
     pub fn animation_timer_needed(&self) -> bool {
-        self.height_animating || self.trigger_hovered || self.island_hovered
+        self.height_animating || self.trigger_hovered || self.island_hovered || self.island_expanded
     }
 
     pub fn ensure_animation_timer(&mut self) {
