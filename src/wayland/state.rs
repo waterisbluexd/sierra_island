@@ -246,16 +246,13 @@ impl SierraState {
         }
 
         self.search_results_full.clear();
-        self.island.set_search_results(slint::ModelRc::from(
-            Vec::<slint::SharedString>::new().as_slice(),
-        ));
+        self.search_results = slint::ModelRc::from(Vec::<slint::SharedString>::new().as_slice());
+        self.island.set_search_results(self.search_results.clone());
         let search_nav = self.island.global::<crate::SearchNavigation>();
         search_nav.set_selected_index(-1);
         search_nav.set_window_start(0);
         search_nav.set_selected_result("".into());
         search_nav.set_search_text("".into());
-        let next_token = search_nav.get_clear_token() + 1;
-        search_nav.set_clear_token(next_token);
 
         self.island_hovered = false;
         self.launch_dismissed = true;

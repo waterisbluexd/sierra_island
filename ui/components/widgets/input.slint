@@ -27,8 +27,6 @@ export component Input inherits VerticalLayout {
         ? visible-row-count * root.row-height + (visible-row-count - 1) * 4px + 8px
         : 0px;
 
-    property <int> _clear-token-ack: 0;
-
     input-row := HorizontalLayout {
         spacing: 7px;
         alignment: start;
@@ -50,10 +48,8 @@ export component Input inherits VerticalLayout {
             font-size: root.text-size;
             vertical-alignment: center;
             horizontal-alignment: left;
-            text: SearchNavigation.clear-token != _clear-token-ack ? "" : SearchNavigation.search-text;
+            text <=> SearchNavigation.search-text;
             edited => {
-                _clear-token-ack = SearchNavigation.clear-token;
-                SearchNavigation.search-text = self.text;
                 root.input-changed(self.text);
                 SearchNavigation.selected-index = -1;
             }
@@ -62,7 +58,6 @@ export component Input inherits VerticalLayout {
 
     clear-input => {
         input.text = "";
-        _clear-token-ack = SearchNavigation.clear-token;
         SearchNavigation.search-text = "";
         root.results = [];
         SearchNavigation.selected-index = -1;
