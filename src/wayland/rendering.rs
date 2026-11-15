@@ -41,16 +41,24 @@ impl SierraRenderer for crate::wayland::state::SierraState {
 
             for surface in surfaces.iter_mut().filter(|s| s.configured && s.active) {
                 let first_alloc = surface.buffer.is_none();
-                let buffer = surface.buffer.get_or_insert_with(|| {
-                    pool.create_buffer(
+                let buffer = match surface.buffer.as_mut() {
+                    Some(buf) => buf,
+                    None => match pool.create_buffer(
                         width as i32,
                         height as i32,
                         width as i32 * 4,
                         smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
-                    )
-                    .expect("Failed to create wl_shm buffer")
-                    .0
-                });
+                    ).ok() {
+                        Some((buf, _)) => {
+                            surface.buffer = Some(buf);
+                            surface.buffer.as_mut().unwrap()
+                        }
+                        None => {
+                            eprintln!("Failed to create wl_shm buffer for output surface");
+                            continue;
+                        }
+                    },
+                };
 
                 if first_alloc {
                     self.prof.record_first_buffer_alloc(
@@ -60,20 +68,22 @@ impl SierraRenderer for crate::wayland::state::SierraState {
 
                 let canvas = match pool.canvas(buffer) {
                     Some(canvas) => canvas,
-
                     None => {
-                        let (second_buffer, canvas) = pool
-                            .create_buffer(
-                                width as i32,
-                                height as i32,
-                                width as i32 * 4,
-                                smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
-                            )
-                            .expect("Failed to create second wl_shm buffer");
-
-                        *buffer = second_buffer;
-
-                        canvas
+                        match pool.create_buffer(
+                            width as i32,
+                            height as i32,
+                            width as i32 * 4,
+                            smithay_client_toolkit::reexports::client::protocol::wl_shm::Format::Argb8888,
+                        ).ok() {
+                            Some((second_buffer, canvas)) => {
+                                *buffer = second_buffer;
+                                canvas
+                            }
+                            None => {
+                                eprintln!("Failed to create fallback wl_shm buffer for output surface");
+                                continue;
+                            }
+                        }
                     }
                 };
 
@@ -115,9 +125,10 @@ impl SierraRenderer for crate::wayland::state::SierraState {
                 first_submit = true;
             }
 
-            buffer
-                .attach_to(surface.layer.wl_surface())
-                .expect("Failed to attach wl_shm buffer");
+            if buffer.attach_to(surface.layer.wl_surface()).is_err() {
+                eprintln!("Failed to attach wl_shm buffer to output surface");
+                continue;
+            }
 
             surface
                 .layer

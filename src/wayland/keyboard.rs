@@ -226,12 +226,16 @@ impl SierraState {
         };
 
         if let Some(exec) = exec {
-            Self::launch_exec(&exec);
+            if let Err(e) = Self::launch_exec(&exec) {
+                eprintln!("Failed to launch '{name}': {e}");
+            }
             self.dismiss_after_launch();
+        } else {
+            eprintln!("Failed to launch '{name}': no executable command");
         }
     }
 
-    fn launch_exec(exec: &str) {
+    fn launch_exec(exec: &str) -> Result<(), std::io::Error> {
         let exec = exec.replace("%u", "").replace("%f", "").replace("%c", "");
         let mut parts = exec.split_whitespace();
         if let Some(cmd) = parts.next() {
@@ -239,7 +243,8 @@ impl SierraState {
             for arg in parts {
                 command.arg(arg);
             }
-            let _ = command.spawn();
+            command.spawn()?;
         }
+        Ok(())
     }
 }

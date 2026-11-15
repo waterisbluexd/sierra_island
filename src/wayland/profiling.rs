@@ -29,7 +29,7 @@ impl Timer {
     pub fn elapsed_ns(&self) -> u64 {
         #[cfg(feature = "profiling")]
         {
-            return self.start.elapsed().as_nanos() as u64;
+            self.start.elapsed().as_nanos() as u64
         }
         #[cfg(not(feature = "profiling"))]
         {
@@ -75,11 +75,7 @@ impl Accumulator {
     pub fn avg_ns(&self) -> u64 {
         #[cfg(feature = "profiling")]
         {
-            if self.count == 0 {
-                0
-            } else {
-                self.total_ns / self.count
-            }
+            self.total_ns.checked_div(self.count).unwrap_or(0)
         }
         #[cfg(not(feature = "profiling"))]
         {
@@ -95,12 +91,15 @@ pub struct Stats {
     /// Every `draw_if_needed()` call (Slint render attempt).
     pub slint_render_attempts: Accumulator,
     /// Time Slint actually rendered new pixels (draw_if_needed returned true).
+    #[cfg(feature = "profiling")]
     pub actual_render_duration: Accumulator,
     /// Time between consecutive actual renders (frame interval).
+    #[cfg(feature = "profiling")]
     pub frame_interval: Accumulator,
     /// Pixel copy operations (RGBA→BGRA conversion).
     pub pixel_copy_ops: Accumulator,
     /// Wayland buffer submissions (attach + damage + commit).
+    #[cfg(feature = "profiling")]
     pub buffer_submissions: Accumulator,
     /// Search result processing (only when results actually received).
     pub search_processing: Accumulator,
@@ -109,6 +108,7 @@ pub struct Stats {
     /// Timer wakeups (animation + clock timers).
     pub timer_wakeups: u64,
     /// Slint render attempts that were skipped (no new content).
+    #[cfg(feature = "profiling")]
     pub slint_render_skipped: u64,
     /// Actual rendered frames (draw_if_needed returned true).
     pub rendered_frames: u64,
@@ -127,13 +127,17 @@ impl Stats {
         Stats {
             draw_invocations: Accumulator::new(),
             slint_render_attempts: Accumulator::new(),
+            #[cfg(feature = "profiling")]
             actual_render_duration: Accumulator::new(),
+            #[cfg(feature = "profiling")]
             frame_interval: Accumulator::new(),
             pixel_copy_ops: Accumulator::new(),
+            #[cfg(feature = "profiling")]
             buffer_submissions: Accumulator::new(),
             search_processing: Accumulator::new(),
             search_results_received: 0,
             timer_wakeups: 0,
+            #[cfg(feature = "profiling")]
             slint_render_skipped: 0,
             rendered_frames: 0,
             buffer_submission_count: 0,
