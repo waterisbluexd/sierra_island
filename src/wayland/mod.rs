@@ -80,6 +80,18 @@ pub fn run() {
         .global::<crate::ContainerState>()
         .set_containers(container_model);
 
+    if let Some(search_index) = registry.iter().position(|container| {
+        container.slots.iter().any(|slot| {
+            slot.widgets
+                .iter()
+                .any(|widget| matches!(widget, crate::containers::WidgetType::Input))
+        })
+    }) {
+        island
+            .global::<crate::ContainerState>()
+            .set_search_container_index(search_index as i32);
+    }
+
     let theme_timer = crate::wayland::profiling::Timer::start();
     let theme = crate::theme::Theme::load();
     startup_prof.record_startup("theme_load", theme_timer.elapsed_ns());
@@ -157,6 +169,7 @@ pub fn run() {
         pointer: None,
         keyboard: None,
         island_keyboard_entered: false,
+        shortcut_modifiers_active: false,
         width: COLLAPSED_WIDTH,
 
         height: COLLAPSED_HEIGHT,

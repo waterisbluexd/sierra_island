@@ -15,6 +15,7 @@ export global DateState {
 
 export global ContainerState {
     in-out property <[ContainerConfig]> containers: [];
+    in-out property <int> search-container-index: -1;
 }
 
 export global SearchNavigation {
@@ -22,5 +23,9 @@ export global SearchNavigation {
     in-out property <string> selected-result: "";
     in-out property <int> window-start: 0;
     in-out property <string> search-text: "";
+    in-out property <bool> focus-input: false;
+    in-out property <bool> search-focused: false;
+    in-out property <bool> search-page-requested: false;
+    in-out property <string> pending-search-text: "";
     callback launch-selected(string);
 }

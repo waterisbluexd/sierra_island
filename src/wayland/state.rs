@@ -51,6 +51,7 @@ pub struct SierraState {
     pub keyboard:
         Option<smithay_client_toolkit::reexports::client::protocol::wl_keyboard::WlKeyboard>,
     pub island_keyboard_entered: bool,
+    pub shortcut_modifiers_active: bool,
     pub width: u32,
     pub height: u32,
     pub configured: bool,
@@ -215,7 +216,16 @@ impl SierraState {
         }
         self.island_expanded = true;
 
+        self.apply_keyboard_interactivity();
         self.ensure_animation_timer();
+    }
+
+    pub fn reset_search_focus_state(&mut self) {
+        let search_nav = self.island.global::<crate::SearchNavigation>();
+        search_nav.set_search_focused(false);
+        search_nav.set_focus_input(false);
+        search_nav.set_search_page_requested(false);
+        search_nav.set_pending_search_text("".into());
     }
 
     pub fn hide_island(&mut self) {
@@ -228,6 +238,8 @@ impl SierraState {
 
         self.island_visible = false;
 
+        self.reset_search_focus_state();
+        self.apply_keyboard_interactivity();
         self.ensure_animation_timer();
     }
 
@@ -248,6 +260,8 @@ impl SierraState {
         self.island_visible = false;
         self.island_expanded = false;
 
+        self.reset_search_focus_state();
+        self.apply_keyboard_interactivity();
         self.ensure_animation_timer();
     }
 

@@ -3,6 +3,7 @@ import { WidgetSlot } from "./WidgetSlot.slint";
 
 export component IslandContainer inherits Rectangle {
     in property <ContainerConfig> config;
+    in property <bool> active-page: true;
 
     in-out property <[string]> search-results: [];
 
@@ -25,6 +26,7 @@ export component IslandContainer inherits Rectangle {
         for slot in root.config.slots : WidgetSlot {
             widgets: slot.widgets;
             search-results: root.search-results;
+            active-page: root.active-page;
 
             input-changed(query) => { root.input-changed(query); }
             clear-input => { root.clear-input(); }

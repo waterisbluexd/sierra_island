@@ -64,6 +64,9 @@ impl KeyboardHandler for SierraState {
             }
             _ => {}
         }
+        if self.island_visible && self.try_buffer_search_char(&event) {
+            return;
+        }
         dispatch_key(self, &event, |text| WindowEvent::KeyPressed { text });
     }
 
@@ -85,6 +88,9 @@ impl KeyboardHandler for SierraState {
                 return;
             }
             _ => {}
+        }
+        if self.island_visible && self.try_buffer_search_char(&event) {
+            return;
         }
         dispatch_key(self, &event, |text| WindowEvent::KeyPressRepeated { text });
     }
@@ -110,10 +116,11 @@ impl KeyboardHandler for SierraState {
         _qh: &QueueHandle<Self>,
         _keyboard: &WlKeyboard,
         _serial: u32,
-        _modifiers: Modifiers,
+        modifiers: Modifiers,
         _raw_modifiers: RawModifiers,
         _layout: u32,
     ) {
+        self.shortcut_modifiers_active = modifiers.ctrl || modifiers.alt || modifiers.logo;
     }
 }
 
@@ -168,6 +175,40 @@ fn key_text(event: &KeyEvent) -> Option<String> {
 }
 
 impl SierraState {
+    /// While the island is open but the search input is not focused yet,
+    /// buffer typed alphabet characters and request the transition to the
+    /// search page. The buffered text is inserted by the Input widget once
+    /// it gains focus, so the first character is never lost or duplicated.
+    /// Returns true when the keypress was consumed this way.
+    fn try_buffer_search_char(&mut self, event: &KeyEvent) -> bool {
+        if self.shortcut_modifiers_active {
+            return false;
+        }
+        let Some(text) = key_text(event) else {
+            return false;
+        };
+        let mut chars = text.chars();
+        let (Some(c), None) = (chars.next(), chars.next()) else {
+            return false;
+        };
+        if !c.is_ascii_alphabetic() {
+            return false;
+        }
+
+        let search_nav = self.island.global::<crate::SearchNavigation>();
+        if search_nav.get_search_focused() {
+            return false;
+        }
+
+        let mut pending = search_nav.get_pending_search_text().to_string();
+        pending.push_str(&text);
+        search_nav.set_pending_search_text(SharedString::from(pending));
+        search_nav.set_focus_input(true);
+        search_nav.set_search_page_requested(true);
+        slint::platform::update_timers_and_animations();
+        true
+    }
+
     fn navigate_search_selection(&mut self, direction: i32) {
         let search_nav = self.island.global::<crate::SearchNavigation>();
         let current = search_nav.get_selected_index();

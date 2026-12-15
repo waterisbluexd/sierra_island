@@ -1,5 +1,5 @@
 import { IslandContainer } from "./IslandContainer.slint";
-import { ContainerState } from "./state.slint";
+import { ContainerState, SearchNavigation } from "./state.slint";
 import { Theme } from "../theme_cont/theme.slint";
 
 
@@ -118,6 +118,7 @@ export component ContainerPager inherits Rectangle {
     current-page := IslandContainer {
         config: ContainerState.containers[root.current-index];
         search-results: root.search-results;
+        active-page: true;
 
         x: (root.width - self.width) * 0.5 + root.page-x;
         y: 0px;
@@ -129,6 +130,7 @@ export component ContainerPager inherits Rectangle {
     transition-page := IslandContainer {
         config: ContainerState.containers[root.transition-index];
         search-results: root.search-results;
+        active-page: false;
         visible: root.animating;
 
         x: root.transition-direction == 1
@@ -213,6 +215,10 @@ export component ContainerPager inherits Rectangle {
             root.committing = true;
             root.current-index = root.transition-index;
 
+            if (root.current-index != ContainerState.search-container-index) {
+                SearchNavigation.search-focused = false;
+            }
+
             if (root.animated-width > transition-page.width) {
                 root.animated-width = transition-page.width;
             }
@@ -220,6 +226,25 @@ export component ContainerPager inherits Rectangle {
             root.page-x = 0px;
             root.committing = false;
             root.animating = false;
+        }
+    }
+
+    search-page-timer := Timer {
+        interval: 1ms;
+        running: SearchNavigation.search-page-requested;
+
+        triggered() => {
+            if (ContainerState.search-container-index >= 0
+                && ContainerState.search-container-index < ContainerState.containers.length) {
+                root.animating = false;
+                root.dragging = false;
+                root.committing = false;
+                root.page-x = 0px;
+                root.transition-index = ContainerState.search-container-index;
+                root.current-index = ContainerState.search-container-index;
+                width-resolve-timer.start();
+            }
+            SearchNavigation.search-page-requested = false;
         }
     }
 }

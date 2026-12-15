@@ -5,6 +5,7 @@ import { Input } from "./widgets/input.slint";
 
 export component WidgetSlot inherits Rectangle {
     in property <[WidgetConfig]> widgets: [];
+    in property <bool> active-page: true;
 
     in-out property <[string]> search-results: [];
 
@@ -29,6 +30,7 @@ export component WidgetSlot inherits Rectangle {
 
             if widget.widget-type == 2 : Input {
                 results: root.search-results;
+                active-page: root.active-page;
                 input-changed(query) => { root.input-changed(query); }
                 clear-input => { root.clear-input(); }
             }

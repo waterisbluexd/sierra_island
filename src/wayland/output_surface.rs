@@ -26,6 +26,7 @@ pub struct OutputSurface {
     pub trigger_hovered: bool,
     pub island_hovered: bool,
     pub active: bool,
+    pub exclusive_keyboard: bool,
     pub size: (u32, u32),
 }
 
@@ -92,6 +93,7 @@ impl SierraState {
             trigger_hovered: false,
             island_hovered: false,
             active,
+            exclusive_keyboard: false,
             size,
         });
     }
@@ -133,7 +135,26 @@ impl SierraState {
         }
 
         self.sync_surface_sizes();
+        self.apply_keyboard_interactivity();
         self.island.window().request_redraw();
+    }
+
+    /// While the island is open it must receive keyboard focus without a
+    /// click (exclusive interactivity); otherwise it only gets keys on
+    /// demand so other applications keep the keyboard.
+    pub fn apply_keyboard_interactivity(&mut self) {
+        for surface in self.surfaces.iter_mut() {
+            let want_exclusive = surface.active && self.island_visible && self.island_expanded;
+            if surface.exclusive_keyboard != want_exclusive {
+                surface.exclusive_keyboard = want_exclusive;
+                surface.layer.set_keyboard_interactivity(if want_exclusive {
+                    KeyboardInteractivity::Exclusive
+                } else {
+                    KeyboardInteractivity::OnDemand
+                });
+                surface.layer.commit();
+            }
+        }
     }
 
     /// Make every output's surface the size it should be: the active one gets

@@ -9,6 +9,27 @@ export component Input inherits VerticalLayout {
     in property <string> text-font: "FFF Forward";
     in property <length> text-size: 10px;
     in property <length> row-height: text-size * 1.8;
+    in property <bool> active-page: true;
+
+    focus-timer := Timer {
+        interval: 1ms;
+        running: SearchNavigation.focus-input;
+
+        triggered() => {
+            if (root.active-page) {
+                input.focus();
+                if (SearchNavigation.pending-search-text != "") {
+                    input.text = input.text + SearchNavigation.pending-search-text;
+                    input.set-selection-offsets(input.text.character-count, input.text.character-count);
+                    SearchNavigation.selected-index = -1;
+                    root.input-changed(input.text);
+                    SearchNavigation.pending-search-text = "";
+                }
+                SearchNavigation.focus-input = false;
+                SearchNavigation.search-focused = true;
+            }
+        }
+    }
 
     in-out property <[string]> results: [];
     callback input-changed(string);
@@ -107,7 +128,9 @@ export component Input inherits VerticalLayout {
         interval: 50ms;
         running: true;
         triggered() => {
-            input.focus();
+            if (root.active-page) {
+                input.focus();
+            }
             initial-focus-timer.running = false;
         }
     }
