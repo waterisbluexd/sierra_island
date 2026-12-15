@@ -100,6 +100,21 @@ pub fn run() {
 
     crate::wayland::time::update_time_state(&island);
 
+    // Wallpaper worker: IPC runs on its own thread; snapshots are polled
+    // in SierraState::draw() and pushed into WallpaperState.
+    let (wallpaper_tx, wallpaper_rx) = crate::widgets::wallpaper::spawn_worker();
+    {
+        let callbacks = island.global::<crate::WallpaperCallbacks>();
+        let tx_prev = wallpaper_tx.clone();
+        callbacks.on_prev(move || {
+            let _ = tx_prev.send(crate::widgets::wallpaper::WallpaperCommand::Prev);
+        });
+        let tx_next = wallpaper_tx.clone();
+        callbacks.on_next(move || {
+            let _ = tx_next.send(crate::widgets::wallpaper::WallpaperCommand::Next);
+        });
+    }
+
     // Initialize and retain application discovery in memory
     let discovery = std::rc::Rc::new(std::cell::RefCell::new(
         crate::discovery::ApplicationDiscovery::default(),
@@ -201,6 +216,7 @@ pub fn run() {
         search_results: slint::ModelRc::from(Vec::<slint::SharedString>::new().as_slice()),
         search_results_rx: search_rx,
         search_results_full: Vec::new(),
+        wallpaper_rx,
         discovery: discovery.clone(),
 
         height_target: COLLAPSED_HEIGHT,

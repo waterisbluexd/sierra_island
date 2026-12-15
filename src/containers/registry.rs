@@ -33,13 +33,15 @@ impl ContainerRegistry {
     pub fn default_layout() -> Self {
         let mut registry = Self::new();
 
-        registry.add(Container::new(1, "Main Container").slot(
-            WidgetSlot::new(1).clock_with_config(ClockConfig {
-                format: TimeFormat::TwelveHour,
-                show_seconds: false,
-                show_am_pm: true,
-            }),
-        ));
+        registry.add(
+            Container::new(1, "Main Container").slot(
+                WidgetSlot::new(1).clock_with_config(ClockConfig {
+                    format: TimeFormat::TwelveHour,
+                    show_seconds: false,
+                    show_am_pm: true,
+                }),
+            ),
+        );
 
         registry.add(Container::new(2, "System Container").slot(WidgetSlot::new(3).date()));
 
@@ -69,6 +71,10 @@ impl ContainerRegistry {
         );
 
         registry.add(Container::new(5, "Input Container").slot(WidgetSlot::new(7).input()));
+
+        registry.add(
+            Container::new(6, "Wallpaper Container").slot(WidgetSlot::new(8).wallpaper()),
+        );
 
         registry
     }

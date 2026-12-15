@@ -1,0 +1,62 @@
+import { Theme } from "../../theme_cont/theme.slint";
+import { WallpaperState, WallpaperCallbacks } from "../state.slint";
+import "../../../res/fonts/FFFFORWA.ttf";
+
+export component Wallpaper inherits HorizontalLayout {
+    // Fixed field width: arrows stay pinned to the edges no matter how
+    // short the wallpaper name is; stretch spacers center the name.
+    width: 280px;
+    spacing: 6px;
+
+    prev-area := TouchArea {
+        width: prev-label.width + 6px;
+        height: 36px;
+        mouse-cursor: pointer;
+        enabled: WallpaperState.has-prev;
+        clicked => { WallpaperCallbacks.prev(); }
+
+        prev-label := Text {
+            x: 3px;
+            height: parent.height;
+            text: "<";
+            color: prev-area.enabled ? Theme.foreground : Theme.color8;
+            font-family: "FFF Forward";
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    Text {
+        text: WallpaperState.current-name == "" ? "-" : WallpaperState.current-name;
+        color: Theme.color12;
+        font-family: "FFF Forward";
+        font-size: 10px;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    next-area := TouchArea {
+        width: next-label.width + 6px;
+        height: 36px;
+        mouse-cursor: pointer;
+        enabled: WallpaperState.has-next;
+        clicked => { WallpaperCallbacks.next(); }
+
+        next-label := Text {
+            x: 3px;
+            height: parent.height;
+            text: ">";
+            color: next-area.enabled ? Theme.foreground : Theme.color8;
+            font-family: "FFF Forward";
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -135,33 +135,9 @@ export component ContainerPager inherits Rectangle {
         easing: ease-out;
     }
 
-    current-page := IslandContainer {
-        config: ContainerState.containers[root.current-index];
-        search-results: root.search-results;
-        active-page: true;
-
-        x: (root.width - self.width) * 0.5 + root.page-x;
-        y: 0px;
-
-        input-changed(query) => { root.input-changed(query); }
-        clear-input => { root.clear-input(); }
-    }
-
-    transition-page := IslandContainer {
-        config: ContainerState.containers[root.transition-index];
-        search-results: root.search-results;
-        active-page: false;
-        visible: root.animating;
-
-        x: root.transition-direction == 1
-            ? (root.width - self.width) * 0.5 + current-page.width + root.page-x
-            : (root.width - self.width) * 0.5 - current-page.width + root.page-x;
-        y: 0px;
-
-        input-changed(query) => { root.input-changed(query); }
-        clear-input => { root.clear-input(); }
-    }
-
+    // Declared before the pages so interactive children (wallpaper arrows,
+    // search input) stay on top and receive presses; presses on plain text
+    // still hit this area because it is the only TouchArea there.
     area := TouchArea {
         width: parent.width;
         height: parent.height;
@@ -225,6 +201,33 @@ export component ContainerPager inherits Rectangle {
                 reject
             }
         }
+    }
+
+    current-page := IslandContainer {
+        config: ContainerState.containers[root.current-index];
+        search-results: root.search-results;
+        active-page: true;
+
+        x: (root.width - self.width) * 0.5 + root.page-x;
+        y: 0px;
+
+        input-changed(query) => { root.input-changed(query); }
+        clear-input => { root.clear-input(); }
+    }
+
+    transition-page := IslandContainer {
+        config: ContainerState.containers[root.transition-index];
+        search-results: root.search-results;
+        active-page: false;
+        visible: root.animating;
+
+        x: root.transition-direction == 1
+            ? (root.width - self.width) * 0.5 + current-page.width + root.page-x
+            : (root.width - self.width) * 0.5 - current-page.width + root.page-x;
+        y: 0px;
+
+        input-changed(query) => { root.input-changed(query); }
+        clear-input => { root.clear-input(); }
     }
 
     commit-timer := Timer {

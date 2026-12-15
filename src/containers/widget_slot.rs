@@ -5,6 +5,7 @@ pub enum WidgetType {
     Clock(ClockConfig),
     Date(DateConfig),
     Input,
+    Wallpaper,
 }
 
 #[derive(Debug, Clone)]
@@ -40,5 +41,9 @@ impl WidgetSlot {
 
     pub fn input(self) -> Self {
         self.widget(WidgetType::Input)
+    }
+
+    pub fn wallpaper(self) -> Self {
+        self.widget(WidgetType::Wallpaper)
     }
 }

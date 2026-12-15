@@ -70,6 +70,7 @@ pub struct SierraState {
     pub search_results: ModelRc<SharedString>,
     pub search_results_rx: std::sync::mpsc::Receiver<(Vec<SharedString>, Vec<String>)>,
     pub search_results_full: Vec<String>,
+    pub wallpaper_rx: std::sync::mpsc::Receiver<crate::widgets::wallpaper::WallpaperSnapshot>,
     pub discovery: Rc<RefCell<ApplicationDiscovery>>,
     pub height_target: u32,
     pub height_anim_from: u32,
@@ -116,6 +117,15 @@ impl SierraState {
         if results_received {
             self.prof.search_processing.add(search_timer.elapsed_ns());
             self.prof.search_results_received += 1;
+        }
+
+        // Apply latest wallpaper snapshot (sent by the worker thread only
+        // after a successful gSlapper change, or the initial query).
+        let wallpaper_state = self.island.global::<crate::WallpaperState>();
+        while let Ok(snapshot) = self.wallpaper_rx.try_recv() {
+            wallpaper_state.set_current_name(snapshot.current_name.into());
+            wallpaper_state.set_has_prev(snapshot.has_prev);
+            wallpaper_state.set_has_next(snapshot.has_next);
         }
 
         let (new_width, new_height) = self.content_size();

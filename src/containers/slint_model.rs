@@ -58,5 +58,13 @@ fn widget_to_config(widget: &WidgetType) -> WidgetConfig {
             show_am_pm: false,
             date_format: SharedString::new(),
         },
+
+        WidgetType::Wallpaper => WidgetConfig {
+            widget_type: 3,
+            show_seconds: false,
+            is_24_hour: false,
+            show_am_pm: false,
+            date_format: SharedString::new(),
+        },
     }
 }

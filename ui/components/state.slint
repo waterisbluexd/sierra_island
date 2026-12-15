@@ -18,6 +18,17 @@ export global ContainerState {
     in-out property <int> search-container-index: -1;
 }
 
+export global WallpaperState {
+    in-out property <string> current-name: "";
+    in-out property <bool> has-prev: false;
+    in-out property <bool> has-next: false;
+}
+
+export global WallpaperCallbacks {
+    callback prev();
+    callback next();
+}
+
 export global SearchNavigation {
     in-out property <int> selected-index: -1;
     in-out property <string> selected-result: "";
