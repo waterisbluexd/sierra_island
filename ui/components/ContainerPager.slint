@@ -100,6 +100,26 @@ export component ContainerPager inherits Rectangle {
         commit-timer.start();
     }
 
+    function go-to-index(idx: int) {
+        if (root.animating || idx < 0 || idx >= ContainerState.containers.length
+            || idx == root.current-index) {
+            return;
+        }
+
+        let old-width = root.width;
+
+        root.animating = true;
+        root.dragging = false;
+        root.transition-direction = idx > root.current-index ? 1 : -1;
+        root.transition-index = idx;
+
+        root.animated-width = current-page.width;
+        width-resolve-timer.start();
+
+        root.page-x = root.transition-direction == 1 ? -old-width : old-width;
+        commit-timer.start();
+    }
+
     width-resolve-timer := Timer {
         interval: 16ms;
         running: false;
@@ -134,8 +154,8 @@ export component ContainerPager inherits Rectangle {
         visible: root.animating;
 
         x: root.transition-direction == 1
-            ? (root.width + current-page.width) * 0.5 + root.page-x
-            : (root.width - current-page.width) * 0.5 - self.width + root.page-x;
+            ? (root.width - self.width) * 0.5 + current-page.width + root.page-x
+            : (root.width - self.width) * 0.5 - current-page.width + root.page-x;
         y: 0px;
 
         input-changed(query) => { root.input-changed(query); }
@@ -236,15 +256,15 @@ export component ContainerPager inherits Rectangle {
         triggered() => {
             if (ContainerState.search-container-index >= 0
                 && ContainerState.search-container-index < ContainerState.containers.length) {
-                root.animating = false;
-                root.dragging = false;
-                root.committing = false;
-                root.page-x = 0px;
-                root.transition-index = ContainerState.search-container-index;
-                root.current-index = ContainerState.search-container-index;
-                width-resolve-timer.start();
+                if (root.animating) {
+                    search-page-timer.start();
+                } else {
+                    root.go-to-index(ContainerState.search-container-index);
+                    SearchNavigation.search-page-requested = false;
+                }
+            } else {
+                SearchNavigation.search-page-requested = false;
             }
-            SearchNavigation.search-page-requested = false;
         }
     }
 }

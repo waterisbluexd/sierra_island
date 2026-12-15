@@ -195,6 +195,13 @@ impl SierraState {
             return false;
         }
 
+        let container_state = self.island.global::<crate::ContainerState>();
+        let search_index = container_state.get_search_container_index();
+        let containers_len = container_state.get_containers().row_count() as i32;
+        if search_index < 0 || search_index >= containers_len {
+            return false;
+        }
+
         let search_nav = self.island.global::<crate::SearchNavigation>();
         if search_nav.get_search_focused() {
             return false;
