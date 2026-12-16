@@ -1,7 +1,6 @@
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
@@ -19,8 +18,8 @@ pub struct WallpaperSnapshot {
 }
 
 /// Spawns the wallpaper worker thread. Commands are processed sequentially
-/// on that thread, so IPC never blocks the UI thread and rapid clicks
-/// cannot desynchronize the selection.
+/// on that thread, so the external setter commands never block the UI
+/// thread and rapid clicks cannot desynchronize the selection.
 pub fn spawn_worker() -> (Sender<WallpaperCommand>, Receiver<WallpaperSnapshot>) {
     let (cmd_tx, cmd_rx) = channel();
     let (snap_tx, snap_rx) = channel();
@@ -32,7 +31,7 @@ fn run_worker(cmd_rx: Receiver<WallpaperCommand>, snap_tx: Sender<WallpaperSnaps
     let mut paths = discover_wallpapers();
 
     let mut index = 0usize;
-    if let Some(current) = ipc_query() {
+    if let Some(current) = current_wallpaper(&paths) {
         if let Some(pos) = paths.iter().position(|p| p == &current) {
             index = pos;
         } else if current.is_file() {
@@ -53,7 +52,7 @@ fn run_worker(cmd_rx: Receiver<WallpaperCommand>, snap_tx: Sender<WallpaperSnaps
             WallpaperCommand::Next => (index + 1).min(paths.len() - 1),
         };
         if target != index {
-            match ipc_change(&paths[target]) {
+            match set_wallpaper(&paths[target]) {
                 Ok(()) => index = target,
                 Err(e) => eprintln!("[wallpaper] change failed: {e}"),
             }
@@ -178,103 +177,164 @@ fn is_supported_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// gSlapper's socket path is whatever `-I <path>` it was started with.
-/// Resolution order: explicit env override, then an existing socket in
-/// $XDG_RUNTIME_DIR, then the documented /tmp example path.
-fn resolve_socket_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("SIERRA_ISLAND_GSLAPPER_SOCKET")
-        && !p.is_empty()
-    {
-        return PathBuf::from(p);
-    }
-    let mut candidates = Vec::new();
-    if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR") {
-        candidates.push(PathBuf::from(rt).join("gslapper.sock"));
-    }
-    candidates.push(PathBuf::from("/tmp/gslapper.sock"));
-    for candidate in &candidates {
-        if candidate.exists() {
-            return candidate.clone();
+/// Mirrors Sierra-Launcher's current-wallpaper detection: a stale env hint,
+/// then pywal's records (~/.cache/wal/colors.json `wallpaper` field, then
+/// the ~/.cache/wal/wal file), then the most recently modified image.
+fn current_wallpaper(paths: &[PathBuf]) -> Option<PathBuf> {
+    if let Some(hint) = std::env::var_os("SIERRA_LAUNCHER_WALLPAPER") {
+        let path = PathBuf::from(hint);
+        if path.exists() && is_supported_image(&path) {
+            return Some(path);
         }
     }
-    candidates.into_iter().next().unwrap()
-}
-
-fn ipc_request_at(socket: &Path, command: &str) -> Result<String, String> {
-    let mut stream = UnixStream::connect(socket)
-        .map_err(|e| format!("connect {}: {e}", socket.display()))?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .ok();
-    stream
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .ok();
-    stream
-        .write_all(command.as_bytes())
-        .and_then(|_| stream.write_all(b"\n"))
-        .map_err(|e| e.to_string())?;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    reader
-        .read_line(&mut line)
-        .map_err(|e| e.to_string())?;
-    Ok(line.trim().to_string())
-}
-
-fn ipc_query() -> Option<PathBuf> {
-    ipc_query_at(&resolve_socket_path())
-}
-
-fn ipc_query_at(socket: &Path) -> Option<PathBuf> {
-    ipc_request_at(socket, "query")
-        .ok()
-        .and_then(|response| parse_query_response(&response))
-}
-
-fn parse_query_response(response: &str) -> Option<PathBuf> {
-    let rest = response.strip_prefix("STATUS:")?.trim();
-    let mut tokens = rest.split_whitespace();
-    tokens.next()?;
-    tokens.next()?;
-    let path = tokens.collect::<Vec<_>>().join(" ");
-    if path.is_empty() {
-        None
-    } else {
-        Some(PathBuf::from(path))
+    if let Some(path) = pywal_wallpaper(paths) {
+        return Some(path);
     }
+    paths
+        .iter()
+        .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
+        .cloned()
 }
 
-fn ipc_change(path: &Path) -> Result<(), String> {
-    ipc_change_at(&resolve_socket_path(), path)
+fn pywal_wallpaper(paths: &[PathBuf]) -> Option<PathBuf> {
+    let cache_dir = wal_cache_dir();
+    if let Ok(contents) = fs::read_to_string(cache_dir.join("colors.json")) {
+        if let Some(raw) = extract_json_string_field(&contents, "wallpaper") {
+            let path = PathBuf::from(&raw);
+            if path.exists() && is_supported_image(&path) {
+                return Some(path);
+            }
+            if let Some(matched) = match_by_basename(paths, &path) {
+                return Some(matched);
+            }
+        }
+    }
+    if let Ok(contents) = fs::read_to_string(cache_dir.join("wal")) {
+        if let Some(first_line) = contents.lines().next() {
+            let path = PathBuf::from(first_line.trim());
+            if path.exists() && is_supported_image(&path) {
+                return Some(path);
+            }
+            if let Some(matched) = match_by_basename(paths, &path) {
+                return Some(matched);
+            }
+        }
+    }
+    None
 }
 
-fn ipc_change_at(socket: &Path, path: &Path) -> Result<(), String> {
-    let response = ipc_request_at(socket, &format!("change {}", path.display()))?;
-    if response.starts_with("OK") {
-        Ok(())
-    } else {
-        Err(response)
+fn wal_cache_dir() -> PathBuf {
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    PathBuf::from(home).join(".cache/wal")
+}
+
+fn match_by_basename(paths: &[PathBuf], path: &Path) -> Option<PathBuf> {
+    paths
+        .iter()
+        .find(|candidate| candidate.file_name() == path.file_name())
+        .cloned()
+}
+
+/// Minimal `"field": "value"` extraction (avoids a JSON dependency just to
+/// read pywal's cache). Handles backslash escapes in the value.
+fn extract_json_string_field(contents: &str, field: &str) -> Option<String> {
+    let needle = format!("\"{field}\"");
+    let start = contents.find(&needle)? + needle.len();
+    let rest = &contents[start..];
+    let rest = &rest[rest.find(':')? + 1..];
+    let mut chars = rest.trim_start().strip_prefix('"')?.chars();
+    let mut value = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(value),
+            '\\' => value.push(chars.next()?),
+            _ => value.push(c),
+        }
+    }
+    None
+}
+
+/// Mirrors Sierra-Launcher's wallpaper setting: `wal -i <path> -n`
+/// refreshes pywal colors (it does not set the desktop itself), then
+/// swaybg is restarted with the new image. Only swaybg processes are
+/// signalled. On success the caller advances its index, keeping the
+/// widget in sync with the desktop; on failure it does not.
+fn set_wallpaper(path: &Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err(format!("not a file: {}", path.display()));
+    }
+    if !is_supported_image(path) {
+        return Err(format!("unsupported image type: {}", path.display()));
+    }
+
+    // swaybg below is what actually changes the wallpaper, so wal
+    // failures (missing binary, nonzero exit) are logged, not fatal.
+    // Output is captured so wal's terminal color sequences don't spam
+    // the terminal the island was launched from.
+    match Command::new("wal")
+        .arg("-i")
+        .arg(path)
+        .arg("-n")
+        .output()
+    {
+        Ok(out) if out.status.success() => {}
+        Ok(out) => eprintln!(
+            "[wallpaper] wal -i {} -n exited with {}: {}",
+            path.display(),
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+        Err(e) => eprintln!(
+            "[wallpaper] failed to run wal -i {} -n: {e}",
+            path.display()
+        ),
+    }
+
+    match Command::new("pkill").arg("-x").arg("swaybg").status() {
+        Ok(_) => {}
+        Err(e) => eprintln!("[wallpaper] failed to run pkill -x swaybg: {e}"),
+    }
+
+    let mut child = Command::new("swaybg")
+        .arg("-m")
+        .arg("fill")
+        .arg("-i")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("failed to launch swaybg for {}: {e}", path.display()))?;
+
+    // swaybg exits immediately on failure (no display, unreadable image);
+    // treat an early exit as a failed change so the index does not advance.
+    std::thread::sleep(Duration::from_millis(200));
+    match child.try_wait() {
+        Ok(None) => Ok(()),
+        Ok(Some(status)) => Err(format!(
+            "swaybg exited immediately ({status}) for {}",
+            path.display()
+        )),
+        Err(e) => Err(format!("checking swaybg process failed: {e}")),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixListener;
 
     #[test]
-    fn parses_query_responses() {
+    fn extracts_json_string_fields() {
+        let colors = r##"{"wallpaper": "/home/u/Pictures/Wallpapers/whale.jpg", "special": {"background": "#19120f"}}"##;
         assert_eq!(
-            parse_query_response("STATUS: playing image /home/u/Pictures/Wallpapers/whale.jpg"),
-            Some(PathBuf::from("/home/u/Pictures/Wallpapers/whale.jpg"))
+            extract_json_string_field(colors, "wallpaper").as_deref(),
+            Some("/home/u/Pictures/Wallpapers/whale.jpg")
         );
+        assert_eq!(extract_json_string_field(colors, "missing"), None);
         assert_eq!(
-            parse_query_response("STATUS: paused video /home/u/my clips/a b.mp4"),
-            Some(PathBuf::from("/home/u/my clips/a b.mp4"))
+            extract_json_string_field(r#"{"wallpaper": "/unterminated"#, "wallpaper"),
+            None
         );
-        assert_eq!(parse_query_response("ERROR: nope"), None);
-        assert_eq!(parse_query_response("STATUS: playing image"), None);
     }
 
     #[test]
@@ -291,41 +351,7 @@ mod tests {
         assert!(!is_supported_image(Path::new("noext")));
     }
 
-    #[test]
-    fn ipc_roundtrip_against_mock_server() {
-        let socket = std::env::temp_dir().join(format!("sierra-wallpaper-test-{}.sock", std::process::id()));
-        let _ = fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).expect("bind mock socket");
-        let server_socket = socket.clone();
-        let server = std::thread::spawn(move || {
-            for conn in listener.incoming() {
-                let Ok(mut stream) = conn else { continue };
-                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
-                let mut line = String::new();
-                if reader.read_line(&mut line).is_ok() {
-                    let response = if line.starts_with("query") {
-                        "STATUS: playing image /walls/current.jpg\n"
-                    } else if line.starts_with("change ") {
-                        "OK: transition started\n"
-                    } else {
-                        "ERROR: unknown command\n"
-                    };
-                    let _ = stream.write_all(response.as_bytes());
-                }
-            }
-        });
-
-        assert_eq!(
-            ipc_query_at(&socket),
-            Some(PathBuf::from("/walls/current.jpg"))
-        );
-        assert!(ipc_change_at(&socket, Path::new("/walls/next.png")).is_ok());
-
-        drop(server);
-        let _ = fs::remove_file(&server_socket);
-    }
-
-    /// Manual integration check against the real gSlapper daemon:
+    /// Manual integration check against the real wal + swaybg backend:
     /// flips the wallpaper one step and back. Run with:
     /// `cargo test -- --ignored --nocapture`
     #[test]
@@ -354,7 +380,7 @@ mod tests {
             .expect("snapshot after change");
         assert_ne!(
             second.current_name, first.current_name,
-            "worker command did not change the wallpaper (is gSlapper IPC on?)"
+            "worker command did not change the wallpaper (are wal/swaybg available and working?)"
         );
 
         tx.send(back_cmd).expect("send restore command");
