@@ -155,6 +155,13 @@ impl smithay_client_toolkit::seat::pointer::PointerHandler for SierraState {
 }
 
 pub fn handle_pointer_enter(state: &mut SierraState, loop_handle: &LoopHandle<'_, SierraState>) {
+    // A toggle/Escape close stays closed while the pointer remains over
+    // the island surfaces; `update_hover` clears the suppression once
+    // the pointer has left both, after which hover-open works again.
+    if state.hover_suppressed && (state.trigger_hovered || state.island_hovered) {
+        return;
+    }
+
     state.launch_dismissed = false;
 
     state.close_timer_pending = false;

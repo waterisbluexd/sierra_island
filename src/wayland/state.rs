@@ -31,6 +31,7 @@ pub enum EventCommand {
     PointerEnter,
     PointerLeave,
     ScheduleCollapseTimer,
+    Toggle,
 }
 
 pub struct SierraState {
@@ -61,6 +62,7 @@ pub struct SierraState {
     pub island_visible: bool,
     pub refresh_rate_mhz: i32,
     pub launch_dismissed: bool,
+    pub hover_suppressed: bool,
     pub command_sender: Option<Sender<EventCommand>>,
     pub close_timer_pending: bool,
     pub collapse_timer_pending: bool,
@@ -303,7 +305,41 @@ impl SierraState {
         let _ = self.draw();
     }
 
+    /// Super-key/Escape toggle (via the `--toggle` IPC command).
+    pub fn toggle_island(&mut self) {
+        if self.island_expanded {
+            self.close_island_for_toggle();
+            return;
+        }
+        self.hover_suppressed = false;
+        self.show_island();
+        eprintln!("[sierra_island] island shown (toggle)");
+        slint::platform::update_timers_and_animations();
+        let _ = self.draw();
+    }
+
+    /// Toggle-style close: collapse now and suppress hover-reopen until
+    /// the pointer has left both surfaces, so closing while hovered does
+    /// not immediately reopen on the next hover tick.
+    pub fn close_island_for_toggle(&mut self) {
+        if !self.island_expanded {
+            return;
+        }
+        self.hover_suppressed = true;
+        self.collapse_island();
+        eprintln!("[sierra_island] island hidden (toggle/Escape)");
+        slint::platform::update_timers_and_animations();
+        let _ = self.draw();
+    }
+
     pub fn update_hover(&mut self, now: Instant) {
+        if self.hover_suppressed {
+            if self.trigger_hovered || self.island_hovered {
+                return;
+            }
+            self.hover_suppressed = false;
+        }
+
         if self.launch_dismissed && !self.trigger_hovered {
             return;
         }

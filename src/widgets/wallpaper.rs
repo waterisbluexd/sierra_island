@@ -1,4 +1,6 @@
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -254,6 +256,12 @@ fn extract_json_string_field(contents: &str, field: &str) -> Option<String> {
     None
 }
 
+#[cfg(unix)]
+unsafe extern "C" {
+    fn setsid() -> std::os::raw::c_int;
+    fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
+}
+
 /// Mirrors Sierra-Launcher's wallpaper setting: `wal -i <path> -n`
 /// refreshes pywal colors (it does not set the desktop itself), then
 /// swaybg is restarted with the new image. Only swaybg processes are
@@ -295,14 +303,31 @@ fn set_wallpaper(path: &Path) -> Result<(), String> {
         Err(e) => eprintln!("[wallpaper] failed to run pkill -x swaybg: {e}"),
     }
 
-    let mut child = Command::new("swaybg")
+    let mut swaybg = Command::new("swaybg");
+    swaybg
         .arg("-m")
         .arg("fill")
         .arg("-i")
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    // Detach swaybg from the island's session and process group so it
+    // outlives the island: without this it inherits the island's
+    // controlling terminal/process group and dies on the same signals
+    // (SIGHUP on terminal close, SIGINT on Ctrl-C) that stop the island.
+    #[cfg(unix)]
+    unsafe {
+        swaybg.pre_exec(|| {
+            if setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // SIGHUP -> SIG_IGN (survives exec), belt and braces.
+            signal(1, 1);
+            Ok(())
+        });
+    }
+    let mut child = swaybg
         .spawn()
         .map_err(|e| format!("failed to launch swaybg for {}: {e}", path.display()))?;
 

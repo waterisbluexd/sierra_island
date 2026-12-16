@@ -12,6 +12,16 @@ slint::include_modules!();
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
+    if args.contains(&"--toggle".to_string()) {
+        // Running instance: forward the toggle and exit. Otherwise fall
+        // through and start normally (which binds the toggle socket).
+        if wayland::ipc::try_send_toggle() {
+            return;
+        }
+        wayland::run(true);
+        return;
+    }
+
     if args.contains(&"--discover".to_string()) {
         let mut discovery = ApplicationDiscovery::default();
 
@@ -48,5 +58,5 @@ fn main() {
         }
     }
 
-    wayland::run();
+    wayland::run(false);
 }

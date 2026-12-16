@@ -3,9 +3,9 @@ import { WallpaperState, WallpaperCallbacks } from "../state.slint";
 import "../../../res/fonts/FFFFORWA.ttf";
 
 export component Wallpaper inherits HorizontalLayout {
-    // Fixed field width: arrows stay pinned to the edges no matter how
-    // short the wallpaper name is; stretch spacers center the name.
-    width: 280px;
+    // Content-sized: arrows hug the filename with balanced spacing. The
+    // stretch spacers keep the name centered if the row is ever given
+    // extra width, and collapse to zero in the compact layout.
     spacing: 6px;
 
     prev-area := TouchArea {
@@ -31,6 +31,7 @@ export component Wallpaper inherits HorizontalLayout {
     }
 
     Text {
+        max-width: 200px;
         text: WallpaperState.current-name == "" ? "-" : WallpaperState.current-name;
         color: Theme.color12;
         font-family: "FFF Forward";

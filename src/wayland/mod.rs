@@ -18,6 +18,7 @@ use std::time::Instant;
 
 mod animation;
 mod handlers;
+pub(crate) mod ipc;
 mod keyboard;
 mod output_surface;
 mod platform;
@@ -34,7 +35,26 @@ use crate::wayland::{
     surface::{COLLAPSED_HEIGHT, COLLAPSED_WIDTH, HEIGHT, WIDTH},
 };
 
-pub fn run() {
+pub fn run(toggle_fallback: bool) {
+    // Single-instance toggle socket (also enforces one running instance).
+    // A live instance owning the socket means: for `--toggle`, forward the
+    // toggle and exit; otherwise just exit without starting a second copy.
+    let toggle_listener = match ipc::bind_listener() {
+        Ok(listener) => Some(listener),
+        Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
+            if toggle_fallback {
+                let _ = ipc::try_send_toggle();
+            } else {
+                eprintln!("[sierra_island] already running; refusing second instance");
+            }
+            return;
+        }
+        Err(err) => {
+            eprintln!("[sierra_island] toggle socket unavailable ({err}); continuing without it");
+            None
+        }
+    };
+
     let mut startup_prof = crate::wayland::profiling::Stats::new();
 
     let conn_timer = crate::wayland::profiling::Timer::start();
@@ -160,6 +180,7 @@ pub fn run() {
     startup_prof.record_startup("event_loop_init", event_loop_init_timer.elapsed_ns());
 
     let (cmd_sender, cmd_channel) = channel::<EventCommand>();
+    let toggle_sender = cmd_sender.clone();
 
     let loop_handle = event_loop.handle();
 
@@ -224,6 +245,7 @@ pub fn run() {
         height_anim_start: Instant::now(),
         height_animating: false,
         launch_dismissed: false,
+        hover_suppressed: false,
 
         prof: startup_prof,
     };
@@ -255,12 +277,25 @@ pub fn run() {
             {
                 crate::wayland::pointer::schedule_collapse_timer(state, &cmd_lh);
             }
+
+            if let smithay_client_toolkit::reexports::calloop::channel::Event::Msg(
+                EventCommand::Toggle,
+            ) = event
+            {
+                state.toggle_island();
+            }
         })
         .expect("Failed to insert command channel");
 
     crate::wayland::time::install_clock_timer(&loop_handle);
 
     crate::themer::install_watcher(&loop_handle);
+
+    if let Some(listener) = toggle_listener {
+        ipc::spawn_toggle_server(listener, move || {
+            let _ = toggle_sender.send(EventCommand::Toggle);
+        });
+    }
 
     event_loop
         .run(None, &mut state, |_| {})

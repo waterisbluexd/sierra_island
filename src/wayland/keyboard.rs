@@ -50,6 +50,11 @@ impl KeyboardHandler for SierraState {
         event: KeyEvent,
     ) {
         match event.keysym.raw() {
+            // Escape hides the island (plain key only, not with modifiers).
+            0xff1b if self.island_expanded && !self.shortcut_modifiers_active => {
+                self.close_island_for_toggle();
+                return;
+            }
             0xff54 if self.search_results.row_count() > 0 => {
                 self.navigate_search_selection(1);
                 return;
@@ -79,6 +84,12 @@ impl KeyboardHandler for SierraState {
         event: KeyEvent,
     ) {
         match event.keysym.raw() {
+            // Held Escape repeats after the first press hid the island:
+            // swallow repeats while expanded, no-op (guarded) otherwise.
+            0xff1b if self.island_expanded && !self.shortcut_modifiers_active => {
+                self.close_island_for_toggle();
+                return;
+            }
             0xff54 if self.search_results.row_count() > 0 => {
                 self.navigate_search_selection(1);
                 return;
