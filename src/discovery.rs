@@ -217,6 +217,7 @@ impl ApplicationDiscovery {
         self.applications.get(name)
     }
 
+
     /// Get all discovered application display names
     pub fn get_application_names(&self) -> Vec<String> {
         self.applications
@@ -266,3 +267,166 @@ impl ApplicationDiscovery {
         println!("\n=== End Diagnostic ===");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exec_args_strips_uppercase_field_codes() {
+        // Regression: Zed and Code OSS desktop entries use %U / %F.
+        assert_eq!(parse_exec_args("zeditor %U"), vec!["zeditor"]);
+        assert_eq!(parse_exec_args("zeditor --new %U"), vec!["zeditor", "--new"]);
+        assert_eq!(parse_exec_args("code-oss %F"), vec!["code-oss"]);
+        assert_eq!(
+            parse_exec_args("code-oss --new-window %F"),
+            vec!["code-oss", "--new-window"]
+        );
+        assert_eq!(
+            parse_exec_args("code-oss --open-url %U"),
+            vec!["code-oss", "--open-url"]
+        );
+    }
+
+    #[test]
+    fn exec_args_strips_lowercase_field_codes() {
+        assert_eq!(parse_exec_args("editor %u"), vec!["editor"]);
+        assert_eq!(parse_exec_args("editor %f"), vec!["editor"]);
+        assert_eq!(parse_exec_args("editor %U %F %u %f"), vec!["editor"]);
+    }
+
+    #[test]
+    fn exec_args_strips_other_field_codes() {
+        assert_eq!(parse_exec_args("prog %c"), vec!["prog"]);
+        assert_eq!(parse_exec_args("prog %i"), vec!["prog"]);
+        assert_eq!(parse_exec_args("prog %k"), vec!["prog"]);
+        assert_eq!(parse_exec_args("prog %v"), vec!["prog"]);
+    }
+
+    #[test]
+    fn exec_args_preserves_percent_escape() {
+        assert_eq!(parse_exec_args("prog %%"), vec!["prog", "%"]);
+        assert_eq!(parse_exec_args(r#"prog "100%% done""#), vec!["prog", "100% done"]);
+    }
+
+    #[test]
+    fn exec_args_preserves_quoted_arguments() {
+        assert_eq!(
+            parse_exec_args(r#"editor "file with spaces.txt" %U"#),
+            vec!["editor", "file with spaces.txt"]
+        );
+        assert_eq!(
+            parse_exec_args(r#"editor "a\"b" %F"#),
+            vec!["editor", "a\"b"]
+        );
+        assert_eq!(
+            parse_exec_args(r#"editor "path\\to\\file" %U"#),
+            vec!["editor", "path\\to\\file"]
+        );
+    }
+
+    #[test]
+    fn exec_args_handles_empty_and_no_args() {
+        assert_eq!(parse_exec_args(""), Vec::<String>::new());
+        assert_eq!(parse_exec_args("%U"), Vec::<String>::new());
+        assert_eq!(parse_exec_args("   "), Vec::<String>::new());
+    }
+
+    #[test]
+    fn exec_args_keeps_unknown_percent_literal() {
+        assert_eq!(parse_exec_args("prog %z"), vec!["prog", "%z"]);
+        assert_eq!(parse_exec_args("prog %"), vec!["prog", "%"]);
+    }
+}
+
+/// Parse a desktop-entry `Exec` field into command arguments, expanding
+/// field codes per the freedesktop Desktop Entry Specification.
+///
+/// Field codes are removed when they have no meaning in this context
+/// (no files/URLs supplied, no icon or desktop-file context):
+///   %f, %F, %u, %U  → removed (no files/URLs)
+///   %i, %c, %k, %v  → removed (no context available)
+///   %%              → literal %
+/// Double-quoted arguments are honored and backslash escapes (`\"`, `\\`)
+/// inside quotes are processed, so actual application arguments and their
+/// quoting are preserved.
+pub fn parse_exec_args(exec: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    let mut chars = exec.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        match c {
+            '%' => {
+                // Field codes are processed regardless of quote context
+                // (freedesktop spec: lexical substitution before word splitting).
+                if let Some(&next) = chars.peek() {
+                    match next {
+                        '%' => {
+                            current.push('%');
+                            chars.next();
+                        }
+                        'f' | 'F' | 'u' | 'U' | 'i' | 'c' | 'k' | 'v' => {
+                            // Field code with no context available → removed.
+                            chars.next();
+                        }
+                        _ => current.push('%'),
+                    }
+                } else {
+                    current.push('%');
+                }
+            }
+            _ => {
+                if in_quotes {
+                    match c {
+                        '\\' => {
+                            if let Some(&next) = chars.peek() {
+                                match next {
+                                    '"' => {
+                                        current.push('"');
+                                        chars.next();
+                                    }
+                                    '\\' => {
+                                        current.push('\\');
+                                        chars.next();
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        '"' => in_quotes = false,
+                        _ => current.push(c),
+                    }
+                } else {
+                    match c {
+                        '"' => in_quotes = true,
+                        ' ' | '\t' | '\r' | '\n' => {
+                            if !current.is_empty() {
+                                args.push(std::mem::take(&mut current));
+                            }
+                        }
+                        _ => current.push(c),
+                    }
+                }
+            }
+        }
+    }
+    if !current.is_empty() {
+        args.push(current);
+    }
+    args
+}
+
+impl DiscoveredApplication {
+    /// Return the launch arguments for this application, with desktop-entry
+    /// field codes expanded per the freedesktop specification.
+    pub fn exec_args(&self) -> Vec<String> {
+        match &self.exec {
+            Some(exec) => parse_exec_args(exec),
+            None => Vec::new(),
+        }
+    }
+}
+
+

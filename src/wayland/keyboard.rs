@@ -277,33 +277,35 @@ impl SierraState {
 
         let name = self.search_results_full[index as usize].clone();
 
-        let exec = {
+        let args = {
             let discovery = self.discovery.borrow();
-            discovery
-                .get_application(name.as_str())
-                .and_then(|app| app.exec.clone())
-        };
-
-        if let Some(exec) = exec {
-            if let Err(e) = Self::launch_exec(&exec) {
-                eprintln!("Failed to launch '{name}': {e}");
+            match discovery.get_application(name.as_str()) {
+                Some(app) => app.exec_args(),
+                None => Vec::new(),
             }
-            self.dismiss_after_launch();
-        } else {
+        };
+        if args.is_empty() {
             eprintln!("Failed to launch '{name}': no executable command");
+            return;
         }
+        if let Err(e) = Self::launch_exec(&args) {
+            eprintln!("Failed to launch '{name}': {e}");
+        }
+        self.dismiss_after_launch();
     }
 
-    fn launch_exec(exec: &str) -> Result<(), std::io::Error> {
-        let exec = exec.replace("%u", "").replace("%f", "").replace("%c", "");
-        let mut parts = exec.split_whitespace();
-        if let Some(cmd) = parts.next() {
-            let mut command = std::process::Command::new(cmd);
-            for arg in parts {
-                command.arg(arg);
-            }
-            command.spawn()?;
+    fn launch_exec(args: &[String]) -> Result<(), std::io::Error> {
+        if args.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "empty exec",
+            ));
         }
+        let mut command = std::process::Command::new(&args[0]);
+        for arg in &args[1..] {
+            command.arg(arg);
+        }
+        command.spawn()?;
         Ok(())
     }
 }
